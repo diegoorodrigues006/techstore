@@ -10,6 +10,14 @@ const SECRET_KEY = "techstore_chave_secreta";
 
 app.use(express.json());
 
+// Libera requisições vindas do frontend PHP (Apache)
+app.use((req, res, next) => {
+  res.header("Access-Control-Allow-Origin", "*");
+  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization");
+  res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+  next();
+});
+
 // Middleware de verificação de Token JWT
 function verificarToken(req, res, next) {
   const authHeader = req.headers["authorization"];
