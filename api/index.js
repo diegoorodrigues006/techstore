@@ -165,7 +165,7 @@ app.get("/erp/resumo", verificarToken, async (req, res) => {
     let pedidos = [];
     try {
       pedidos = await sequelize.query(
-        `SELECT p.*, c.nome AS cliente_nome, pr.nome AS produto_nome, pr.preco AS produto_preco
+        `SELECT p.*, c.nome AS cliente_nome, c.email AS cliente_email, pr.nome AS produto_nome, pr.preco AS produto_preco
          FROM pedidos p
          LEFT JOIN clientes c ON p.cliente_id = c.id
          LEFT JOIN produtos pr ON p.produto_id = pr.id
@@ -176,7 +176,6 @@ app.get("/erp/resumo", verificarToken, async (req, res) => {
       pedidos = [];
     }
 
-    // Cálculo de KPIs financeiros e operacionais
     let faturamentoTotal = 0;
     let pedidosAbertos = 0;
 
@@ -186,9 +185,7 @@ app.get("/erp/resumo", verificarToken, async (req, res) => {
         : Number(ped.produto_preco || 0) * Number(ped.quantidade || 1);
       faturamentoTotal += valorPedido;
 
-      if (ped.status && ped.status !== "Pedido Pronto") {
-        pedidosAbertos++;
-      } else if (!ped.status) {
+      if (ped.status !== "Pedido Pronto") {
         pedidosAbertos++;
       }
     });
@@ -216,11 +213,92 @@ app.get("/erp/resumo", verificarToken, async (req, res) => {
   }
 });
 
-app.get("/dashboard", verificarToken, (req, res) => {
-  res.json({
-    mensagem: `Bem-vindo à área restrita da TechStore, ${req.usuario.nome}!`,
-    usuario: req.usuario,
-  });
+// --- GESTÃO DE PEDIDOS & ESTEIRA DE STATUS (ETAPA 3) ---
+
+app.post("/pedidos", verificarToken, async (req, res) => {
+  const t = await sequelize.transaction();
+  try {
+    const { cliente_id, produto_id, quantidade } = req.body;
+    const qtd = parseInt(quantidade, 10);
+
+    if (!cliente_id || !produto_id || !qtd || qtd <= 0) {
+      await t.rollback();
+      return res.status(400).json({ mensagem: "Selecione cliente, produto e uma quantidade válida." });
+    }
+
+    const produto = await Produto.findByPk(produto_id, {
+      transaction: t,
+      lock: t.LOCK.UPDATE
+    });
+
+    if (!produto) {
+      await t.rollback();
+      return res.status(404).json({ mensagem: "Produto não encontrado." });
+    }
+
+    if (Number(produto.estoque) < qtd) {
+      await t.rollback();
+      return res.status(400).json({
+        mensagem: `Estoque insuficiente para "${produto.nome}". Disponível: ${produto.estoque} un.`
+      });
+    }
+
+    const valorTotal = Number(produto.preco) * qtd;
+    const novoEstoque = Number(produto.estoque) - qtd;
+
+    // 1. Atualiza o estoque do produto
+    await produto.update({ estoque: novoEstoque }, { transaction: t });
+
+    // 2. Insere o pedido com status inicial 'Pedido Feito'
+    const [pedidoId] = await sequelize.query(
+      `INSERT INTO pedidos (cliente_id, produto_id, quantidade, valor_total, status)
+       VALUES (:cliente_id, :produto_id, :quantidade, :valor_total, 'Pedido Feito')`,
+      {
+        replacements: {
+          cliente_id,
+          produto_id,
+          quantidade: qtd,
+          valor_total: valorTotal
+        },
+        type: QueryTypes.INSERT,
+        transaction: t
+      }
+    );
+
+    await t.commit();
+
+    res.status(201).json({
+      mensagem: "Pedido registrado e estoque atualizado com sucesso!",
+      pedido_id: pedidoId,
+      novo_estoque: novoEstoque
+    });
+  } catch (error) {
+    await t.rollback();
+    res.status(500).json({ mensagem: "Erro ao processar pedido.", detalhe: error.message });
+  }
+});
+
+app.put("/pedidos/:id/status", verificarToken, async (req, res) => {
+  try {
+    const { status } = req.body;
+    const statusPermitidos = ["Pedido Feito", "Em Andamento", "Preparando", "Pedido Pronto"];
+
+    if (!statusPermitidos.includes(status)) {
+      return res.status(400).json({ mensagem: "Status inválido na esteira." });
+    }
+
+    await sequelize.query(
+      "UPDATE pedidos SET status = :status WHERE id = :id",
+      {
+        replacements: { status, id: req.params.id },
+        type: QueryTypes.UPDATE
+      }
+    );
+
+    res.json({ mensagem: `Status do pedido #${req.params.id} atualizado para "${status}".` });
+  } catch (error) {
+    res.status(500).json({ mensagem: "Erro ao atualizar status do pedido.", detalhe: error.message });
+  }
 });
 
 // --- CRUD DE PRODUTOS (Sequelize) ---

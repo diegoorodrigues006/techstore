@@ -19,6 +19,7 @@
             --success: #10b981;
             --warning: #f59e0b;
             --danger: #ef4444;
+            --purple: #a855f7;
         }
 
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
@@ -184,7 +185,7 @@
         /* KPIS */
         .kpi-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
             gap: 18px;
             margin-bottom: 28px;
         }
@@ -200,6 +201,29 @@
         .kpi-card h3 { font-size: 26px; margin-top: 8px; font-weight: 700; }
         .kpi-sub { font-size: 12px; margin-top: 6px; color: var(--success); }
         .kpi-sub.warn { color: var(--warning); }
+
+        /* ESTEIRA DE STATUS SUMMARY */
+        .pipeline-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 14px;
+            margin-bottom: 22px;
+        }
+
+        .pipe-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px 16px;
+            border-top: 3px solid var(--border);
+        }
+        .pipe-card.p-feito { border-top-color: #60a5fa; }
+        .pipe-card.p-andamento { border-top-color: var(--warning); }
+        .pipe-card.p-preparando { border-top-color: var(--purple); }
+        .pipe-card.p-pronto { border-top-color: var(--success); }
+
+        .pipe-card span { font-size: 12px; color: var(--text-muted); display: block; }
+        .pipe-card strong { font-size: 22px; margin-top: 4px; display: block; }
 
         /* CARDS & TABLES */
         .panel-grid {
@@ -227,17 +251,22 @@
 
         table { width: 100%; border-collapse: collapse; font-size: 14px; }
         th { text-align: left; color: var(--text-muted); font-weight: 600; font-size: 12px; text-transform: uppercase; padding: 10px 12px; border-bottom: 1px solid var(--border); }
-        td { padding: 12px; border-bottom: 1px solid rgba(38, 51, 77, 0.5); }
+        td { padding: 12px; border-bottom: 1px solid rgba(38, 51, 77, 0.5); vertical-align: middle; }
         tr:hover td { background: rgba(255,255,255,0.02); }
 
+        /* BADGES DE STATUS */
         .tag {
-            padding: 3px 8px;
+            padding: 4px 10px;
             border-radius: 6px;
             font-size: 12px;
             font-weight: 600;
+            display: inline-block;
         }
-        .tag-ok { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+        .tag-ok, .st-pronto { background: rgba(16, 185, 129, 0.15); color: var(--success); }
         .tag-low { background: rgba(239, 68, 68, 0.15); color: #fca5a5; }
+        .st-feito { background: rgba(59, 130, 246, 0.15); color: #60a5fa; }
+        .st-andamento { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+        .st-preparando { background: rgba(168, 85, 247, 0.15); color: #d8b4fe; }
 
         /* CHART BAR */
         .bar-row { margin-bottom: 14px; }
@@ -253,13 +282,19 @@
             margin-bottom: 20px;
         }
 
-        input {
+        input, select {
             background: var(--bg-body);
             border: 1px solid var(--border);
             color: var(--text-main);
             padding: 10px 12px;
             border-radius: 8px;
             font-size: 14px;
+        }
+
+        .status-select {
+            padding: 5px 8px;
+            font-size: 12px;
+            border-radius: 6px;
         }
 
         .btn-primary {
@@ -282,9 +317,22 @@
             background: var(--bg-hover);
             color: var(--text-main);
             cursor: pointer;
+            transition: 0.2s;
         }
 
+        .btn-sm:hover { border-color: var(--primary); color: #93c5fd; }
+        .btn-sm.advance { background: rgba(59, 130, 246, 0.15); border-color: rgba(59, 130, 246, 0.4); color: #93c5fd; }
         .btn-sm.danger { border-color: rgba(239,68,68,0.4); color: #fca5a5; }
+
+        .alert-msg {
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            font-size: 14px;
+            display: none;
+        }
+        .alert-msg.error { display: block; background: rgba(239,68,68,0.15); border: 1px solid var(--danger); color: #fca5a5; }
+        .alert-msg.success { display: block; background: rgba(16,185,129,0.15); border: 1px solid var(--success); color: #6ee7b7; }
 
         .tab-section { display: none; }
         .tab-section.active { display: block; }
@@ -292,7 +340,7 @@
         @media (max-width: 900px) {
             .sidebar { width: 100%; position: relative; height: auto; }
             .main-content { margin-left: 0; max-width: 100%; }
-            .panel-grid { grid-template-columns: 1fr; }
+            .panel-grid, .pipeline-grid { grid-template-columns: 1fr; }
         }
     </style>
 </head>
@@ -305,7 +353,7 @@
             <div class="brand-logo">TS</div>
             <div class="brand-text">
                 <h2>TechStore</h2>
-                <span>Mini-ERP v2.0</span>
+                <span>Mini-ERP v3.0</span>
             </div>
         </div>
 
@@ -340,7 +388,7 @@
     <div class="topbar">
         <div>
             <h1 id="page-title">Visão Geral Executiva</h1>
-            <p>Monitoramento financeiro, controle de estoque e operações da TechStore</p>
+            <p>Monitoramento financeiro, controle de estoque e esteira operacional da TechStore</p>
         </div>
         <button class="btn-primary" onclick="carregarDadosERP()">↻ Atualizar Dados</button>
     </div>
@@ -414,16 +462,46 @@
         </div>
     </section>
 
-    <!-- ABA 2: PEDIDOS (PREPARADA PARA ETAPA 3) -->
+    <!-- ABA 2: PEDIDOS & ESTEIRA DE STATUS -->
     <section id="tab-pedidos" class="tab-section">
+        <!-- CONTADORES DA ESTEIRA -->
+        <div class="pipeline-grid">
+            <div class="pipe-card p-feito">
+                <span>1. Pedido Feito</span>
+                <strong id="count-feito">0</strong>
+            </div>
+            <div class="pipe-card p-andamento">
+                <span>2. Em Andamento</span>
+                <strong id="count-andamento">0</strong>
+            </div>
+            <div class="pipe-card p-preparando">
+                <span>3. Preparando</span>
+                <strong id="count-preparando">0</strong>
+            </div>
+            <div class="pipe-card p-pronto">
+                <span>4. Pedido Pronto</span>
+                <strong id="count-pronto">0</strong>
+            </div>
+        </div>
+
         <div class="card">
             <div class="card-header">
-                <h3>Central de Pedidos &amp; Esteira de Produção</h3>
-                <span class="tag tag-ok">Etapa 3 em seguida</span>
+                <h3>Lançar Novo Pedido (Baixa Automática de Estoque)</h3>
             </div>
-            <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 16px;">
-                A visualização executiva está pronta. Na <strong>Etapa 3</strong>, ativaremos aqui o lançamento de pedidos com baixa automática de estoque e a esteira de status (<em>Pedido Feito → Em Andamento → Preparando → Pedido Pronto</em>).
-            </p>
+
+            <div id="pedido-alert" class="alert-msg"></div>
+
+            <form class="inline-form" onsubmit="criarPedido(event)">
+                <select id="ped-cliente" required>
+                    <option value="">Selecione o cliente...</option>
+                </select>
+                <select id="ped-produto" required>
+                    <option value="">Selecione o produto...</option>
+                </select>
+                <input type="number" id="ped-quantidade" min="1" value="1" placeholder="Qtd" required>
+                <button type="submit" class="btn-primary">+ Registrar Pedido</button>
+            </form>
+
             <table>
                 <thead>
                     <tr>
@@ -432,7 +510,8 @@
                         <th>Produto</th>
                         <th>Qtd</th>
                         <th>Total</th>
-                        <th>Status</th>
+                        <th>Status Atual</th>
+                        <th>Esteira Operacional</th>
                     </tr>
                 </thead>
                 <tbody id="tabela-pedidos-body"></tbody>
@@ -499,10 +578,11 @@
     const API_URL = "http://localhost:3000";
     const token = localStorage.getItem("techstore_token");
 
-    // Proteção imediata de rota no cliente
     if (!token) {
         window.location.href = "login.php";
     }
+
+    const ESTEIRA_STATUS = ["Pedido Feito", "Em Andamento", "Preparando", "Pedido Pronto"];
 
     function authHeaders() {
         return {
@@ -530,11 +610,18 @@
 
         const titulos = {
             "visao-geral": "Visão Geral Executiva",
-            "pedidos": "Gestão de Pedidos",
+            "pedidos": "Gestão de Pedidos & Esteira",
             "produtos": "Catálogo & Controle de Estoque",
             "clientes": "Base de Clientes"
         };
         document.getElementById("page-title").textContent = titulos[tabId] || "TechStore ERP";
+    }
+
+    function mostrarAlertaPedido(msg, tipo) {
+        const box = document.getElementById("pedido-alert");
+        box.textContent = msg;
+        box.className = "alert-msg " + tipo;
+        setTimeout(() => { box.className = "alert-msg"; }, 4500);
     }
 
     async function carregarDadosERP() {
@@ -550,24 +637,20 @@
 
             const data = await response.json();
 
-            // Preenche dados do colaborador logado
             document.getElementById("sidebar-user-name").textContent = data.usuario.nome;
             document.getElementById("sidebar-user-email").textContent = data.usuario.email;
             document.getElementById("sidebar-user-role").textContent = data.usuario.cargo;
 
-            // Preenche KPIs
             document.getElementById("kpi-faturamento").textContent = formatBRL(data.kpis.faturamento_total);
             document.getElementById("kpi-ticket").textContent = formatBRL(data.kpis.ticket_medio);
             document.getElementById("kpi-pedidos-abertos").textContent = data.kpis.pedidos_abertos;
             document.getElementById("kpi-estoque-critico").textContent = data.kpis.itens_estoque_critico;
-            document.getElementById("nav-badge-pedidos").textContent = data.kpis.total_pedidos;
+            document.getElementById("nav-badge-pedidos").textContent = data.kpis.pedidos_abertos;
 
-            // Resumo lateral
             document.getElementById("resumo-clientes").textContent = data.kpis.total_clientes;
             document.getElementById("resumo-skus").textContent = data.produtos.length;
             document.getElementById("resumo-pedidos").textContent = data.kpis.total_pedidos;
 
-            // Alerta inteligente de estoque
             const alertBanner = document.getElementById("stock-alert-banner");
             if (data.alertas_reposicao.length > 0) {
                 const nomes = data.alertas_reposicao.map(p => `${p.nome} (${p.estoque} un.)`).join(", ");
@@ -577,6 +660,7 @@
                 alertBanner.style.display = "none";
             }
 
+            preencherSelectsPedido(data.clientes, data.produtos);
             renderizarGraficoEstoque(data.produtos);
             renderizarProdutos(data.produtos);
             renderizarClientes(data.clientes);
@@ -584,6 +668,17 @@
         } catch (err) {
             console.error("Erro ao carregar ERP:", err);
         }
+    }
+
+    function preencherSelectsPedido(clientes, produtos) {
+        const selCli = document.getElementById("ped-cliente");
+        const selProd = document.getElementById("ped-produto");
+
+        selCli.innerHTML = '<option value="">Selecione o cliente...</option>' +
+            clientes.map(c => `<option value="${c.id}">${c.nome} (${c.email})</option>`).join("");
+
+        selProd.innerHTML = '<option value="">Selecione o produto...</option>' +
+            produtos.map(p => `<option value="${p.id}" ${Number(p.estoque) <= 0 ? 'disabled' : ''}>${p.nome} — ${formatBRL(p.preco)} (${p.estoque} em estoque)</option>`).join("");
     }
 
     function renderizarGraficoEstoque(produtos) {
@@ -644,25 +739,92 @@
         `).join("");
     }
 
+    function classeBadgeStatus(status) {
+        if (status === "Pedido Feito") return "st-feito";
+        if (status === "Em Andamento") return "st-andamento";
+        if (status === "Preparando") return "st-preparando";
+        return "st-pronto";
+    }
+
     function renderizarPedidos(pedidos) {
+        // Atualiza contadores da esteira
+        document.getElementById("count-feito").textContent = pedidos.filter(p => p.status === "Pedido Feito").length;
+        document.getElementById("count-andamento").textContent = pedidos.filter(p => p.status === "Em Andamento").length;
+        document.getElementById("count-preparando").textContent = pedidos.filter(p => p.status === "Preparando").length;
+        document.getElementById("count-pronto").textContent = pedidos.filter(p => p.status === "Pedido Pronto").length;
+
         const tbody = document.getElementById("tabela-pedidos-body");
         if (!pedidos.length) {
-            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nenhum pedido registrado ainda.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--text-muted);">Nenhum pedido registrado ainda.</td></tr>`;
             return;
         }
+
         tbody.innerHTML = pedidos.map(ped => {
+            const statusAtual = ped.status || "Pedido Feito";
+            const idxAtual = ESTEIRA_STATUS.indexOf(statusAtual);
+            const proximoStatus = idxAtual >= 0 && idxAtual < ESTEIRA_STATUS.length - 1
+                ? ESTEIRA_STATUS[idxAtual + 1]
+                : null;
+
             const total = ped.valor_total || (Number(ped.produto_preco || 0) * Number(ped.quantidade || 1));
+
             return `
                 <tr>
-                    <td>#${ped.id}</td>
+                    <td><strong>#${ped.id}</strong></td>
                     <td>${ped.cliente_nome || "Cliente #" + ped.cliente_id}</td>
                     <td>${ped.produto_nome || "Produto #" + ped.produto_id}</td>
-                    <td>${ped.quantidade || 1}</td>
+                    <td>${ped.quantidade || 1} un.</td>
                     <td><strong>${formatBRL(total)}</strong></td>
-                    <td><span class="tag tag-ok">${ped.status || "Pedido Feito"}</span></td>
+                    <td><span class="tag ${classeBadgeStatus(statusAtual)}">${statusAtual}</span></td>
+                    <td>
+                        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                            ${proximoStatus
+                                ? `<button class="btn-sm advance" onclick="alterarStatusPedido(${ped.id}, '${proximoStatus}')">Avançar → ${proximoStatus}</button>`
+                                : `<span style="font-size:12px; color:var(--success);">✓ Concluído</span>`
+                            }
+                            <select class="status-select" onchange="alterarStatusPedido(${ped.id}, this.value)">
+                                ${ESTEIRA_STATUS.map(st => `<option value="${st}" ${st === statusAtual ? 'selected' : ''}>${st}</option>`).join("")}
+                            </select>
+                        </div>
+                    </td>
                 </tr>
             `;
         }).join("");
+    }
+
+    async function criarPedido(e) {
+        e.preventDefault();
+        const cliente_id = document.getElementById("ped-cliente").value;
+        const produto_id = document.getElementById("ped-produto").value;
+        const quantidade = document.getElementById("ped-quantidade").value;
+
+        const res = await fetch(`${API_URL}/pedidos`, {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({ cliente_id, produto_id, quantidade })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+            mostrarAlertaPedido(data.mensagem || "Erro ao criar pedido.", "error");
+            return;
+        }
+
+        mostrarAlertaPedido(data.mensagem, "success");
+        e.target.reset();
+        document.getElementById("ped-quantidade").value = 1;
+        carregarDadosERP();
+    }
+
+    async function alterarStatusPedido(pedidoId, novoStatus) {
+        const res = await fetch(`${API_URL}/pedidos/${pedidoId}/status`, {
+            method: "PUT",
+            headers: authHeaders(),
+            body: JSON.stringify({ status: novoStatus })
+        });
+        if (res.ok) {
+            carregarDadosERP();
+        }
     }
 
     async function criarProduto(e) {
