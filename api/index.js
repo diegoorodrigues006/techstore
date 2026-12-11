@@ -1,5 +1,6 @@
 const express = require("express");
 const jwt = require("jsonwebtoken");
+const bcrypt = require("bcryptjs");
 const { QueryTypes } = require("sequelize");
 const sequelize = require("./config/database");
 const Produto = require("./models/Produto");
@@ -8,37 +9,218 @@ const app = express();
 const PORT = 3000;
 const SECRET_KEY = "techstore_chave_secreta";
 
+const CODIGO_CONVITE_OPERADOR = "TECHSTORE-2026";
+const CODIGO_CONVITE_ADMIN = "TECHSTORE-ADMIN-2026";
+
 app.use(express.json());
 
-// Libera requisições vindas do frontend PHP (Apache)
 app.use((req, res, next) => {
   res.header("Access-Control-Allow-Origin", "*");
   res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization");
   res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(200);
+  }
   next();
 });
 
-// Middleware de verificação de Token JWT
 function verificarToken(req, res, next) {
   const authHeader = req.headers["authorization"];
   const token = authHeader && authHeader.split(" ")[1];
 
   if (!token) {
-    return res.status(401).json({ mensagem: "Token não fornecido." });
+    return res.status(401).json({ mensagem: "Acesso negado. Token não fornecido." });
   }
 
   jwt.verify(token, SECRET_KEY, (err, usuario) => {
     if (err) {
-      return res.status(403).json({ mensagem: "Token inválido ou expirado." });
+      return res.status(403).json({ mensagem: "Sessão inválida ou expirada. Faça login novamente." });
     }
     req.usuario = usuario;
     next();
   });
 }
 
-// Rota inicial
+function validarSenhaForte(senha) {
+  const regex = /^(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
+  return regex.test(senha);
+}
+
 app.get("/", (req, res) => {
   res.json({ mensagem: "API da TechStore a funcionar!" });
+});
+
+// --- AUTENTICAÇÃO CORPORATIVA (ETAPA 1) ---
+
+app.post("/auth/register", async (req, res) => {
+  try {
+    const { nome, email, senha, codigo_convite } = req.body;
+
+    if (!nome || !email || !senha || !codigo_convite) {
+      return res.status(400).json({ mensagem: "Preencha todos os campos obrigatórios." });
+    }
+
+    let cargo = null;
+    if (codigo_convite === CODIGO_CONVITE_ADMIN) {
+      cargo = "admin";
+    } else if (codigo_convite === CODIGO_CONVITE_OPERADOR) {
+      cargo = "operador";
+    } else {
+      return res.status(403).json({ mensagem: "Código de convite corporativo inválido." });
+    }
+
+    if (!validarSenhaForte(senha)) {
+      return res.status(400).json({
+        mensagem: "A senha deve ter no mínimo 8 caracteres, 1 letra maiúscula, 1 número e 1 símbolo."
+      });
+    }
+
+    const existente = await sequelize.query(
+      "SELECT id FROM usuarios_sistema WHERE email = :email LIMIT 1",
+      { replacements: { email }, type: QueryTypes.SELECT }
+    );
+
+    if (existente.length > 0) {
+      return res.status(409).json({ mensagem: "Este e-mail corporativo já possui cadastro." });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const senha_hash = await bcrypt.hash(senha, salt);
+
+    await sequelize.query(
+      "INSERT INTO usuarios_sistema (nome, email, senha_hash, cargo, status) VALUES (:nome, :email, :senha_hash, :cargo, 'ativo')",
+      {
+        replacements: { nome: nome.trim(), email: email.trim().toLowerCase(), senha_hash, cargo },
+        type: QueryTypes.INSERT
+      }
+    );
+
+    res.status(201).json({
+      mensagem: `Credencial corporativa criada com sucesso! Perfil atribuído: ${cargo.toUpperCase()}.`
+    });
+  } catch (error) {
+    res.status(500).json({ mensagem: "Erro ao registrar colaborador.", detalhe: error.message });
+  }
+});
+
+app.post("/auth/login", async (req, res) => {
+  try {
+    const { email, senha } = req.body;
+
+    if (!email || !senha) {
+      return res.status(400).json({ mensagem: "Informe e-mail e senha." });
+    }
+
+    const usuarios = await sequelize.query(
+      "SELECT id, nome, email, senha_hash, cargo, status FROM usuarios_sistema WHERE email = :email LIMIT 1",
+      { replacements: { email: email.trim().toLowerCase() }, type: QueryTypes.SELECT }
+    );
+
+    if (usuarios.length === 0) {
+      return res.status(401).json({ mensagem: "Credenciais inválidas." });
+    }
+
+    const usuario = usuarios[0];
+
+    if (usuario.status !== "ativo") {
+      return res.status(403).json({ mensagem: "Conta inativa. Procure o administrador do sistema." });
+    }
+
+    const senhaValida = await bcrypt.compare(senha, usuario.senha_hash);
+    if (!senhaValida) {
+      return res.status(401).json({ mensagem: "Credenciais inválidas." });
+    }
+
+    const token = jwt.sign(
+      { id: usuario.id, nome: usuario.nome, email: usuario.email, cargo: usuario.cargo },
+      SECRET_KEY,
+      { expiresIn: "8h" }
+    );
+
+    res.json({
+      mensagem: "Autenticação realizada com sucesso!",
+      token,
+      usuario: {
+        id: usuario.id,
+        nome: usuario.nome,
+        email: usuario.email,
+        cargo: usuario.cargo
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ mensagem: "Erro interno ao autenticar.", detalhe: error.message });
+  }
+});
+
+// --- DASHBOARD EXECUTIVO & DADOS ERP (ETAPA 2) ---
+
+app.get("/erp/resumo", verificarToken, async (req, res) => {
+  try {
+    const produtos = await Produto.findAll({ order: [["id", "ASC"]] });
+    const clientes = await sequelize.query(
+      "SELECT id, nome, email FROM clientes ORDER BY id DESC",
+      { type: QueryTypes.SELECT }
+    );
+
+    let pedidos = [];
+    try {
+      pedidos = await sequelize.query(
+        `SELECT p.*, c.nome AS cliente_nome, pr.nome AS produto_nome, pr.preco AS produto_preco
+         FROM pedidos p
+         LEFT JOIN clientes c ON p.cliente_id = c.id
+         LEFT JOIN produtos pr ON p.produto_id = pr.id
+         ORDER BY p.id DESC`,
+        { type: QueryTypes.SELECT }
+      );
+    } catch (e) {
+      pedidos = [];
+    }
+
+    // Cálculo de KPIs financeiros e operacionais
+    let faturamentoTotal = 0;
+    let pedidosAbertos = 0;
+
+    pedidos.forEach((ped) => {
+      const valorPedido = ped.valor_total
+        ? Number(ped.valor_total)
+        : Number(ped.produto_preco || 0) * Number(ped.quantidade || 1);
+      faturamentoTotal += valorPedido;
+
+      if (ped.status && ped.status !== "Pedido Pronto") {
+        pedidosAbertos++;
+      } else if (!ped.status) {
+        pedidosAbertos++;
+      }
+    });
+
+    const ticketMedio = pedidos.length > 0 ? faturamentoTotal / pedidos.length : 0;
+    const estoqueCritico = produtos.filter((p) => Number(p.estoque) < 5);
+
+    res.json({
+      usuario: req.usuario,
+      kpis: {
+        faturamento_total: faturamentoTotal,
+        ticket_medio: ticketMedio,
+        total_pedidos: pedidos.length,
+        pedidos_abertos: pedidosAbertos,
+        total_clientes: clientes.length,
+        itens_estoque_critico: estoqueCritico.length
+      },
+      alertas_reposicao: estoqueCritico,
+      produtos,
+      clientes,
+      pedidos
+    });
+  } catch (error) {
+    res.status(500).json({ mensagem: "Erro ao carregar resumo do ERP.", detalhe: error.message });
+  }
+});
+
+app.get("/dashboard", verificarToken, (req, res) => {
+  res.json({
+    mensagem: `Bem-vindo à área restrita da TechStore, ${req.usuario.nome}!`,
+    usuario: req.usuario,
+  });
 });
 
 // --- CRUD DE PRODUTOS (Sequelize) ---
@@ -52,7 +234,7 @@ app.get("/produtos", async (req, res) => {
   }
 });
 
-app.post("/produtos", async (req, res) => {
+app.post("/produtos", verificarToken, async (req, res) => {
   try {
     const { nome, preco, estoque } = req.body;
     const novoProduto = await Produto.create({ nome, preco, estoque });
@@ -62,7 +244,7 @@ app.post("/produtos", async (req, res) => {
   }
 });
 
-app.put("/produtos/:id", async (req, res) => {
+app.put("/produtos/:id", verificarToken, async (req, res) => {
   try {
     const produto = await Produto.findByPk(req.params.id);
     if (!produto) {
@@ -76,7 +258,7 @@ app.put("/produtos/:id", async (req, res) => {
   }
 });
 
-app.delete("/produtos/:id", async (req, res) => {
+app.delete("/produtos/:id", verificarToken, async (req, res) => {
   try {
     const produto = await Produto.findByPk(req.params.id);
     if (!produto) {
@@ -89,41 +271,24 @@ app.delete("/produtos/:id", async (req, res) => {
   }
 });
 
-// --- AUTENTICAÇÃO JWT E ROTA PROTEGIDA ---
+// --- CLIENTES ---
 
-app.post("/login", async (req, res) => {
+app.post("/clientes", verificarToken, async (req, res) => {
   try {
-    const { email } = req.body;
-    const clientes = await sequelize.query(
-      "SELECT id, nome, email FROM clientes WHERE email = :email LIMIT 1",
-      { replacements: { email }, type: QueryTypes.SELECT }
-    );
-
-    if (clientes.length === 0) {
-      return res.status(401).json({ mensagem: "Cliente não encontrado." });
+    const { nome, email } = req.body;
+    if (!nome || !email) {
+      return res.status(400).json({ mensagem: "Nome e e-mail são obrigatórios." });
     }
-
-    const cliente = clientes[0];
-    const token = jwt.sign(
-      { id: cliente.id, nome: cliente.nome, email: cliente.email },
-      SECRET_KEY,
-      { expiresIn: "1h" }
+    await sequelize.query(
+      "INSERT INTO clientes (nome, email) VALUES (:nome, :email)",
+      { replacements: { nome: nome.trim(), email: email.trim().toLowerCase() }, type: QueryTypes.INSERT }
     );
-
-    res.json({ mensagem: "Login realizado com sucesso!", token });
+    res.status(201).json({ mensagem: "Cliente cadastrado com sucesso!" });
   } catch (error) {
-    res.status(500).json({ erro: "Erro no servidor", detalhe: error.message });
+    res.status(500).json({ mensagem: "Erro ao cadastrar cliente.", detalhe: error.message });
   }
 });
 
-app.get("/dashboard", verificarToken, (req, res) => {
-  res.json({
-    mensagem: `Bem-vindo à área restrita da TechStore, ${req.usuario.nome}!`,
-    usuario: req.usuario,
-  });
-});
-
-// Middleware global de tratamento de erros
 app.use((err, req, res, next) => {
   console.error(err.stack);
   res.status(500).json({ erro: "Erro interno no servidor." });
