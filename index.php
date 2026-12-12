@@ -322,6 +322,7 @@
 
         .btn-sm:hover { border-color: var(--primary); color: #93c5fd; }
         .btn-sm.advance { background: rgba(59, 130, 246, 0.15); border-color: rgba(59, 130, 246, 0.4); color: #93c5fd; }
+        .btn-sm.receipt { background: rgba(16, 185, 129, 0.12); border-color: rgba(16, 185, 129, 0.4); color: #6ee7b7; }
         .btn-sm.danger { border-color: rgba(239,68,68,0.4); color: #fca5a5; }
 
         .alert-msg {
@@ -336,6 +337,70 @@
 
         .tab-section { display: none; }
         .tab-section.active { display: block; }
+
+        /* MODAL DE RECIBO IMPRIMÍVEL */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.75);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 999;
+            padding: 20px;
+        }
+        .modal-overlay.open { display: flex; }
+
+        .receipt-box {
+            background: #ffffff;
+            color: #0f172a;
+            width: 100%;
+            max-width: 520px;
+            border-radius: 12px;
+            padding: 32px;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.6);
+        }
+
+        .receipt-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 16px;
+            margin-bottom: 20px;
+        }
+
+        .receipt-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px dashed #cbd5e1;
+            font-size: 14px;
+        }
+
+        .receipt-total {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 18px;
+            padding-top: 14px;
+            border-top: 2px solid #0f172a;
+            font-size: 18px;
+            font-weight: 800;
+        }
+
+        .receipt-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            margin-top: 24px;
+        }
+
+        @media print {
+            body * { visibility: hidden; }
+            #receipt-modal, #receipt-modal * { visibility: visible; }
+            #receipt-modal { position: absolute; inset: 0; background: #fff; }
+            .receipt-actions { display: none !important; }
+        }
 
         @media (max-width: 900px) {
             .sidebar { width: 100%; position: relative; height: auto; }
@@ -353,7 +418,7 @@
             <div class="brand-logo">TS</div>
             <div class="brand-text">
                 <h2>TechStore</h2>
-                <span>Mini-ERP v3.0</span>
+                <span>Mini-ERP v4.0</span>
             </div>
         </div>
 
@@ -369,6 +434,9 @@
             </button>
             <button class="nav-item" onclick="openTab('clientes', this)">
                 👥 Clientes
+            </button>
+            <button class="nav-item" onclick="openTab('auditoria', this)">
+                🛡️ Auditoria
             </button>
         </nav>
     </div>
@@ -388,7 +456,7 @@
     <div class="topbar">
         <div>
             <h1 id="page-title">Visão Geral Executiva</h1>
-            <p>Monitoramento financeiro, controle de estoque e esteira operacional da TechStore</p>
+            <p>Monitoramento financeiro, controle de estoque, esteira operacional e auditoria</p>
         </div>
         <button class="btn-primary" onclick="carregarDadosERP()">↻ Atualizar Dados</button>
     </div>
@@ -453,8 +521,8 @@
                             <td style="text-align: right; font-weight: 700;" id="resumo-pedidos">0</td>
                         </tr>
                         <tr>
-                            <td style="color: var(--text-muted);">Segurança da Sessão</td>
-                            <td style="text-align: right;"><span class="tag tag-ok">JWT Ativo</span></td>
+                            <td style="color: var(--text-muted);">Trilha de Auditoria</td>
+                            <td style="text-align: right;"><span class="tag tag-ok">Monitorado</span></td>
                         </tr>
                     </tbody>
                 </table>
@@ -464,7 +532,6 @@
 
     <!-- ABA 2: PEDIDOS & ESTEIRA DE STATUS -->
     <section id="tab-pedidos" class="tab-section">
-        <!-- CONTADORES DA ESTEIRA -->
         <div class="pipeline-grid">
             <div class="pipe-card p-feito">
                 <span>1. Pedido Feito</span>
@@ -511,7 +578,7 @@
                         <th>Qtd</th>
                         <th>Total</th>
                         <th>Status Atual</th>
-                        <th>Esteira Operacional</th>
+                        <th>Esteira &amp; Comprovante</th>
                     </tr>
                 </thead>
                 <tbody id="tabela-pedidos-body"></tbody>
@@ -572,7 +639,76 @@
             </table>
         </div>
     </section>
+
+    <!-- ABA 5: LOG DE AUDITORIA -->
+    <section id="tab-auditoria" class="tab-section">
+        <div class="card">
+            <div class="card-header">
+                <h3>Trilha de Auditoria Corporativa (Rastreabilidade)</h3>
+                <span class="tag tag-ok">Últimas 50 operações</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Data / Hora</th>
+                        <th>Colaborador</th>
+                        <th>Evento</th>
+                        <th>Descrição da Operação</th>
+                    </tr>
+                </thead>
+                <tbody id="tabela-logs-body"></tbody>
+            </table>
+        </div>
+    </section>
 </main>
+
+<!-- MODAL DE RECIBO IMPRIMÍVEL -->
+<div class="modal-overlay" id="receipt-modal">
+    <div class="receipt-box">
+        <div class="receipt-header">
+            <div>
+                <h2 style="font-size: 20px; color: #0f172a;">TechStore Comércio Tech</h2>
+                <span style="font-size: 12px; color: #64748b;">Comprovante Não Fiscal de Pedido</span>
+            </div>
+            <strong style="font-size: 16px; color: #2563eb;" id="rec-id">#000</strong>
+        </div>
+
+        <div class="receipt-row">
+            <span style="color: #64748b;">Data de Emissão:</span>
+            <strong id="rec-data">--/--/----</strong>
+        </div>
+        <div class="receipt-row">
+            <span style="color: #64748b;">Cliente:</span>
+            <strong id="rec-cliente">-</strong>
+        </div>
+        <div class="receipt-row">
+            <span style="color: #64748b;">E-mail:</span>
+            <span id="rec-email">-</span>
+        </div>
+        <div class="receipt-row">
+            <span style="color: #64748b;">Item Adquirido:</span>
+            <strong id="rec-produto">-</strong>
+        </div>
+        <div class="receipt-row">
+            <span style="color: #64748b;">Quantidade:</span>
+            <span id="rec-qtd">1 un.</span>
+        </div>
+        <div class="receipt-row">
+            <span style="color: #64748b;">Status na Esteira:</span>
+            <strong id="rec-status">-</strong>
+        </div>
+
+        <div class="receipt-total">
+            <span>TOTAL DO PEDIDO</span>
+            <span id="rec-total">R$ 0,00</span>
+        </div>
+
+        <div class="receipt-actions">
+            <button class="btn-sm" style="background:#e2e8f0; color:#0f172a; border:none;" onclick="fecharRecibo()">Fechar</button>
+            <button class="btn-primary" onclick="window.print()">🖨️ Imprimir / Salvar PDF</button>
+        </div>
+    </div>
+</div>
 
 <script>
     const API_URL = "http://localhost:3000";
@@ -583,6 +719,7 @@
     }
 
     const ESTEIRA_STATUS = ["Pedido Feito", "Em Andamento", "Preparando", "Pedido Pronto"];
+    let cachePedidos = [];
 
     function authHeaders() {
         return {
@@ -601,6 +738,12 @@
         return Number(valor || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
     }
 
+    function formatDataHora(iso) {
+        if (!iso) return "-";
+        const d = new Date(iso);
+        return d.toLocaleString("pt-BR");
+    }
+
     function openTab(tabId, btnElement) {
         document.querySelectorAll(".tab-section").forEach(sec => sec.classList.remove("active"));
         document.querySelectorAll(".nav-item").forEach(btn => btn.classList.remove("active"));
@@ -612,7 +755,8 @@
             "visao-geral": "Visão Geral Executiva",
             "pedidos": "Gestão de Pedidos & Esteira",
             "produtos": "Catálogo & Controle de Estoque",
-            "clientes": "Base de Clientes"
+            "clientes": "Base de Clientes",
+            "auditoria": "Log de Auditoria & Segurança"
         };
         document.getElementById("page-title").textContent = titulos[tabId] || "TechStore ERP";
     }
@@ -636,6 +780,7 @@
             }
 
             const data = await response.json();
+            cachePedidos = data.pedidos || [];
 
             document.getElementById("sidebar-user-name").textContent = data.usuario.nome;
             document.getElementById("sidebar-user-email").textContent = data.usuario.email;
@@ -665,6 +810,7 @@
             renderizarProdutos(data.produtos);
             renderizarClientes(data.clientes);
             renderizarPedidos(data.pedidos);
+            renderizarLogs(data.logs || []);
         } catch (err) {
             console.error("Erro ao carregar ERP:", err);
         }
@@ -747,7 +893,6 @@
     }
 
     function renderizarPedidos(pedidos) {
-        // Atualiza contadores da esteira
         document.getElementById("count-feito").textContent = pedidos.filter(p => p.status === "Pedido Feito").length;
         document.getElementById("count-andamento").textContent = pedidos.filter(p => p.status === "Em Andamento").length;
         document.getElementById("count-preparando").textContent = pedidos.filter(p => p.status === "Preparando").length;
@@ -785,11 +930,50 @@
                             <select class="status-select" onchange="alterarStatusPedido(${ped.id}, this.value)">
                                 ${ESTEIRA_STATUS.map(st => `<option value="${st}" ${st === statusAtual ? 'selected' : ''}>${st}</option>`).join("")}
                             </select>
+                            <button class="btn-sm receipt" onclick="abrirRecibo(${ped.id})">🖨️ Recibo</button>
                         </div>
                     </td>
                 </tr>
             `;
         }).join("");
+    }
+
+    function renderizarLogs(logs) {
+        const tbody = document.getElementById("tabela-logs-body");
+        if (!logs.length) {
+            tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhuma atividade registrada ainda.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = logs.map(l => `
+            <tr>
+                <td style="font-size:12px; color:var(--text-muted);">${formatDataHora(l.criado_em)}</td>
+                <td><strong>${l.usuario_nome}</strong><br><span style="font-size:11px; color:var(--text-muted);">${l.usuario_email}</span></td>
+                <td><span class="tag st-feito">${l.acao}</span></td>
+                <td>${l.detalhes}</td>
+            </tr>
+        `).join("");
+    }
+
+    function abrirRecibo(pedidoId) {
+        const ped = cachePedidos.find(p => Number(p.id) === Number(pedidoId));
+        if (!ped) return;
+
+        const total = ped.valor_total || (Number(ped.produto_preco || 0) * Number(ped.quantidade || 1));
+
+        document.getElementById("rec-id").textContent = `#${String(ped.id).padStart(4, "0")}`;
+        document.getElementById("rec-data").textContent = formatDataHora(ped.criado_em);
+        document.getElementById("rec-cliente").textContent = ped.cliente_nome || `Cliente #${ped.cliente_id}`;
+        document.getElementById("rec-email").textContent = ped.cliente_email || "Não informado";
+        document.getElementById("rec-produto").textContent = ped.produto_nome || `Produto #${ped.produto_id}`;
+        document.getElementById("rec-qtd").textContent = `${ped.quantidade || 1} un.`;
+        document.getElementById("rec-status").textContent = ped.status || "Pedido Feito";
+        document.getElementById("rec-total").textContent = formatBRL(total);
+
+        document.getElementById("receipt-modal").classList.add("open");
+    }
+
+    function fecharRecibo() {
+        document.getElementById("receipt-modal").classList.remove("open");
     }
 
     async function criarPedido(e) {

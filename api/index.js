@@ -46,6 +46,27 @@ function validarSenhaForte(senha) {
   return regex.test(senha);
 }
 
+// Helper de Auditoria Corporativa
+async function registrarLog(usuario, acao, detalhes, transaction = null) {
+  try {
+    await sequelize.query(
+      "INSERT INTO logs_atividade (usuario_nome, usuario_email, acao, detalhes) VALUES (:nome, :email, :acao, :detalhes)",
+      {
+        replacements: {
+          nome: usuario?.nome || "Sistema",
+          email: usuario?.email || "sistema@techstore.com",
+          acao,
+          detalhes
+        },
+        type: QueryTypes.INSERT,
+        transaction
+      }
+    );
+  } catch (err) {
+    console.error("Aviso: falha ao gravar log de auditoria:", err.message);
+  }
+}
+
 app.get("/", (req, res) => {
   res.json({ mensagem: "API da TechStore a funcionar!" });
 });
@@ -95,6 +116,8 @@ app.post("/auth/register", async (req, res) => {
       }
     );
 
+    await registrarLog({ nome: nome.trim(), email: email.trim().toLowerCase() }, "CADASTRO_USUARIO", `Nova credencial criada com perfil ${cargo.toUpperCase()}.`);
+
     res.status(201).json({
       mensagem: `Credencial corporativa criada com sucesso! Perfil atribuído: ${cargo.toUpperCase()}.`
     });
@@ -137,6 +160,8 @@ app.post("/auth/login", async (req, res) => {
       { expiresIn: "8h" }
     );
 
+    await registrarLog(usuario, "LOGIN", "Acesso autenticado ao portal Mini-ERP.");
+
     res.json({
       mensagem: "Autenticação realizada com sucesso!",
       token,
@@ -152,7 +177,7 @@ app.post("/auth/login", async (req, res) => {
   }
 });
 
-// --- DASHBOARD EXECUTIVO & DADOS ERP (ETAPA 2) ---
+// --- DASHBOARD EXECUTIVO & DADOS ERP (ETAPAS 2 & 4) ---
 
 app.get("/erp/resumo", verificarToken, async (req, res) => {
   try {
@@ -174,6 +199,16 @@ app.get("/erp/resumo", verificarToken, async (req, res) => {
       );
     } catch (e) {
       pedidos = [];
+    }
+
+    let logs = [];
+    try {
+      logs = await sequelize.query(
+        "SELECT id, usuario_nome, usuario_email, acao, detalhes, criado_em FROM logs_atividade ORDER BY id DESC LIMIT 50",
+        { type: QueryTypes.SELECT }
+      );
+    } catch (e) {
+      logs = [];
     }
 
     let faturamentoTotal = 0;
@@ -206,7 +241,8 @@ app.get("/erp/resumo", verificarToken, async (req, res) => {
       alertas_reposicao: estoqueCritico,
       produtos,
       clientes,
-      pedidos
+      pedidos,
+      logs
     });
   } catch (error) {
     res.status(500).json({ mensagem: "Erro ao carregar resumo do ERP.", detalhe: error.message });
@@ -246,10 +282,8 @@ app.post("/pedidos", verificarToken, async (req, res) => {
     const valorTotal = Number(produto.preco) * qtd;
     const novoEstoque = Number(produto.estoque) - qtd;
 
-    // 1. Atualiza o estoque do produto
     await produto.update({ estoque: novoEstoque }, { transaction: t });
 
-    // 2. Insere o pedido com status inicial 'Pedido Feito'
     const [pedidoId] = await sequelize.query(
       `INSERT INTO pedidos (cliente_id, produto_id, quantidade, valor_total, status)
        VALUES (:cliente_id, :produto_id, :quantidade, :valor_total, 'Pedido Feito')`,
@@ -263,6 +297,13 @@ app.post("/pedidos", verificarToken, async (req, res) => {
         type: QueryTypes.INSERT,
         transaction: t
       }
+    );
+
+    await registrarLog(
+      req.usuario,
+      "NOVO_PEDIDO",
+      `Pedido #${pedidoId} registrado (${qtd}x ${produto.nome} — R$ ${valorTotal.toFixed(2)}). Estoque restante: ${novoEstoque} un.`,
+      t
     );
 
     await t.commit();
@@ -295,6 +336,12 @@ app.put("/pedidos/:id/status", verificarToken, async (req, res) => {
       }
     );
 
+    await registrarLog(
+      req.usuario,
+      "STATUS_PEDIDO",
+      `Pedido #${req.params.id} movido na esteira para "${status}".`
+    );
+
     res.json({ mensagem: `Status do pedido #${req.params.id} atualizado para "${status}".` });
   } catch (error) {
     res.status(500).json({ mensagem: "Erro ao atualizar status do pedido.", detalhe: error.message });
@@ -316,6 +363,7 @@ app.post("/produtos", verificarToken, async (req, res) => {
   try {
     const { nome, preco, estoque } = req.body;
     const novoProduto = await Produto.create({ nome, preco, estoque });
+    await registrarLog(req.usuario, "NOVO_PRODUTO", `Produto "${nome}" cadastrado (R$ ${preco} | ${estoque} un.).`);
     res.status(201).json(novoProduto);
   } catch (error) {
     res.status(400).json({ erro: "Erro ao cadastrar produto", detalhe: error.message });
@@ -330,6 +378,7 @@ app.put("/produtos/:id", verificarToken, async (req, res) => {
     }
     const { nome, preco, estoque } = req.body;
     await produto.update({ nome, preco, estoque });
+    await registrarLog(req.usuario, "ATUALIZACAO_ESTOQUE", `Produto #${req.params.id} (${nome}) atualizado para ${estoque} un. em estoque.`);
     res.json(produto);
   } catch (error) {
     res.status(400).json({ erro: "Erro ao atualizar produto", detalhe: error.message });
@@ -342,7 +391,9 @@ app.delete("/produtos/:id", verificarToken, async (req, res) => {
     if (!produto) {
       return res.status(404).json({ mensagem: "Produto não encontrado." });
     }
+    const nomeRemovido = produto.nome;
     await produto.destroy();
+    await registrarLog(req.usuario, "EXCLUSAO_PRODUTO", `Produto #${req.params.id} ("${nomeRemovido}") removido do catálogo.`);
     res.json({ mensagem: "Produto removido com sucesso." });
   } catch (error) {
     res.status(500).json({ erro: "Erro ao remover produto", detalhe: error.message });
@@ -361,6 +412,7 @@ app.post("/clientes", verificarToken, async (req, res) => {
       "INSERT INTO clientes (nome, email) VALUES (:nome, :email)",
       { replacements: { nome: nome.trim(), email: email.trim().toLowerCase() }, type: QueryTypes.INSERT }
     );
+    await registrarLog(req.usuario, "NOVO_CLIENTE", `Cliente "${nome.trim()}" (${email.trim().toLowerCase()}) adicionado à base.`);
     res.status(201).json({ mensagem: "Cliente cadastrado com sucesso!" });
   } catch (error) {
     res.status(500).json({ mensagem: "Erro ao cadastrar cliente.", detalhe: error.message });
